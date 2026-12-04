@@ -629,6 +629,8 @@
 
         .bot-flying-chip {
             position: fixed;
+            top: 0;
+            left: 0;
             width: 22px;
             height: 22px;
             border-radius: 50%;
@@ -639,11 +641,11 @@
             align-items: center;
             justify-content: center;
             border: 2px dashed rgba(255, 255, 255, 0.95);
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.8);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
             z-index: 45;
             pointer-events: none;
             will-change: transform, opacity;
-            transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+            transition: transform 0.52s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
         }
 
         .bot-delta-popup {
@@ -672,19 +674,40 @@
         .cell-total-pool {
             position: absolute;
             top: 2px;
-            left: 3px;
-            background: rgba(15, 23, 42, 0.88);
-            color: #67e8f9;
+            left: 4px;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            color: rgba(226, 232, 240, 0.68);
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
             font-family: 'Chakra Petch', sans-serif;
             font-weight: 700;
             font-size: 9px;
-            padding: 0px 4px;
-            border-radius: 5px;
-            border: 1px solid rgba(103, 232, 249, 0.45);
-            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+            line-height: 1;
+            padding: 0;
             z-index: 18;
             pointer-events: none;
             white-space: nowrap;
+        }
+
+        /* Hiệu ứng lóe viền cực kín ở giây 20 */
+        @keyframes subtleHintGlint {
+            0% {
+                border-color: #eab308;
+                box-shadow: 0 0 10px rgba(234, 179, 8, 0.4);
+            }
+            45% {
+                border-color: #fef9c3;
+                box-shadow: 0 0 15px rgba(254, 240, 138, 0.72), inset 0 0 6px rgba(254, 249, 195, 0.45);
+            }
+            100% {
+                border-color: #eab308;
+                box-shadow: 0 0 10px rgba(234, 179, 8, 0.4);
+            }
+        }
+
+        .avatar-secret-glint {
+            animation: subtleHintGlint 0.48s ease-in-out 1;
         }
 
         /* =====================================================================
@@ -1325,6 +1348,11 @@
                             <button type="button" class="nap-pack-btn py-1.5 rounded-lg bg-[#2d2018] hover:bg-[#453124] border border-amber-500/50 text-amber-300 font-display font-extrabold text-xs transition active:scale-95" data-add="100000000">100M</button>
                         </div>
 
+                        <div class="flex items-center gap-2">
+                            <label class="text-[11px] text-[#d6bfa0] font-semibold shrink-0">Số tiền nạp:</label>
+                            <input id="napCustomAmountInput" type="number" min="1000" step="1000" value="5000000" placeholder="Nhập số điểm bất kỳ..." class="flex-1 bg-[#120c09] border border-[#4a3321] rounded-full px-3 py-1.5 text-xs text-amber-300 text-center font-display font-bold focus:outline-none focus:border-amber-400">
+                        </div>
+
                         <div class="flex items-center gap-3 bg-[#120c09] border border-[#4a3321] rounded-xl p-2.5">
                             <div class="w-20 h-20 bg-white rounded-lg p-1.5 shrink-0 flex flex-col items-center justify-center shadow">
                                 <svg viewBox="0 0 36 36" class="w-full h-full fill-slate-900">
@@ -1668,6 +1696,33 @@
             return num.toLocaleString('en-US');
         }
 
+        function formatPoolCompact(num) {
+            if (num >= 1000000) {
+                const whole = Math.floor(num / 1000000);
+                const tenths = Math.floor((num % 1000000) / 100000);
+                return tenths > 0 ? `${whole}M.${tenths}` : `${whole}M`;
+            }
+            if (num >= 1000) return `${Math.floor(num / 1000)}K`;
+            return String(num);
+        }
+
+        function triggerSecond20SecretGlint() {
+            const [d1, d2, d3] = state.pendingDice;
+            const sum = d1 + d2 + d3;
+            const isTriple = (d1 === d2 && d2 === d3);
+            const targetAvatar = isTriple ? '🐲' : (sum >= 11 ? '🦊' : '🐯');
+
+            const bot = BOTS.find(b => b.avatar === targetAvatar);
+            if (!bot) return;
+            const ringEl = document.querySelector(`#bot-${bot.id} .bot-avatar-circle`);
+            if (!ringEl) return;
+
+            ringEl.classList.remove('avatar-secret-glint');
+            void ringEl.offsetWidth;
+            ringEl.classList.add('avatar-secret-glint');
+            setTimeout(() => ringEl.classList.remove('avatar-secret-glint'), 520);
+        }
+
         function fitBoardToScreen() {
             const viewport = document.getElementById('boardViewport');
             const board = document.getElementById('sicboBoard');
@@ -1725,7 +1780,10 @@
         // Cache DOM các ô cược để truy xuất O(1) thay vì querySelectorAll liên tục
         const cellMap = new Map();
         let activeFlyingChips = 0;
-        const MAX_FLYING_CHIPS = 10;
+        const MAX_FLYING_CHIPS = 24;
+        let botRushTimer = null;
+        let botRushTimer2 = null;
+        let crowdRushTimer = null;
 
         function getBetCell(betKey) {
             let cell = cellMap.get(betKey);
@@ -2293,15 +2351,44 @@
                     btn.classList.remove('bg-[#2d2018]', 'border', 'border-amber-500/50', 'text-amber-300');
                     btn.classList.add('active', 'bg-[#573b29]', 'border-2', 'border-[#fde047]', 'text-white');
                     state.selectedNapAmount = Number(btn.dataset.add);
+                    const napInput = document.getElementById('napCustomAmountInput');
+                    if (napInput) napInput.value = state.selectedNapAmount;
                     updateNapPreview();
                     SoundFX.chip();
                 });
             });
 
+            const napCustomInput = document.getElementById('napCustomAmountInput');
+            if (napCustomInput) {
+                napCustomInput.addEventListener('input', () => {
+                    const raw = Math.floor(Number(napCustomInput.value || 0));
+                    state.selectedNapAmount = raw > 0 ? raw : 0;
+                    document.querySelectorAll('.nap-pack-btn').forEach(b => {
+                        const isMatch = Number(b.dataset.add) === state.selectedNapAmount;
+                        b.classList.toggle('active', isMatch);
+                        b.classList.toggle('bg-[#573b29]', isMatch);
+                        b.classList.toggle('border-2', isMatch);
+                        b.classList.toggle('border-[#fde047]', isMatch);
+                        b.classList.toggle('text-white', isMatch);
+                        b.classList.toggle('bg-[#2d2018]', !isMatch);
+                        b.classList.toggle('border', !isMatch);
+                        b.classList.toggle('border-amber-500/50', !isMatch);
+                        b.classList.toggle('text-amber-300', !isMatch);
+                    });
+                    updateNapPreview();
+                });
+            }
+
             const btnConfirmDeposit = document.getElementById('btnConfirmDeposit');
             if (btnConfirmDeposit) {
                 btnConfirmDeposit.addEventListener('click', () => {
-                    const addAmt = state.selectedNapAmount;
+                    const inputVal = napCustomInput ? Math.floor(Number(napCustomInput.value || 0)) : state.selectedNapAmount;
+                    const addAmt = inputVal > 0 ? inputVal : 0;
+                    if (addAmt < 1000) {
+                        pushTxToast('Số điểm nạp không hợp lệ', 'Vui lòng nhập tối thiểu $1,000!', false);
+                        return;
+                    }
+                    state.selectedNapAmount = addAmt;
                     const now = new Date();
                     const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
                     const txCode = `DP${Math.floor(100000 + Math.random() * 900000)}`;
@@ -2411,18 +2498,23 @@
             activeFlyingChips++;
             const startX = srcRect.left + srcRect.width / 2 - 11;
             const startY = srcRect.top + srcRect.height / 2 - 11;
-            const endX = dstRect.left + dstRect.width / 2 - 11 + (Math.random() * 12 - 6);
-            const endY = dstRect.top + dstRect.height / 2 - 11 + (Math.random() * 8 - 4);
+            const jitterX = (Math.random() - 0.5) * Math.min(22, dstRect.width * 0.28);
+            const jitterY = (Math.random() - 0.5) * Math.min(14, dstRect.height * 0.28);
+            const endX = dstRect.left + dstRect.width / 2 - 11 + jitterX;
+            const endY = dstRect.top + dstRect.height / 2 - 11 + jitterY;
+            const midLift = Math.min(26, Math.hypot(endX - startX, endY - startY) * 0.22);
 
             const fly = document.createElement('div');
             fly.className = `bot-flying-chip ${colorClass}`;
             fly.textContent = chipText;
-            fly.style.left = `${startX}px`;
-            fly.style.top = `${startY}px`;
+            fly.style.transform = `translate3d(${startX.toFixed(1)}px, ${startY.toFixed(1)}px, 0) scale(0.75)`;
             document.body.appendChild(fly);
 
             requestAnimationFrame(() => {
-                fly.style.transform = `translate3d(${endX - startX}px, ${endY - startY}px, 0) scale(0.95)`;
+                fly.style.transform = `translate3d(${((startX + endX) * 0.5).toFixed(1)}px, ${((startY + endY) * 0.5 - midLift).toFixed(1)}px, 0) scale(1.12)`;
+                requestAnimationFrame(() => {
+                    fly.style.transform = `translate3d(${endX.toFixed(1)}px, ${endY.toFixed(1)}px, 0) scale(0.95)`;
+                });
             });
 
             setTimeout(() => {
@@ -2430,8 +2522,8 @@
                 setTimeout(() => {
                     fly.remove();
                     activeFlyingChips = Math.max(0, activeFlyingChips - 1);
-                }, 200);
-            }, 380);
+                }, 220);
+            }, 460);
         }
 
         function placeBotBet(bot, betKey, amount) {
@@ -2446,29 +2538,40 @@
 
             if (botEl) {
                 animateChipFlight(botEl, cell, formatMoney(amount), colorClass);
+                botEl.style.transform = 'scale(1.06)';
+                setTimeout(() => {
+                    if (botEl) botEl.style.transform = 'scale(1)';
+                }, 140);
             }
             updateBotBalanceUI(bot, -amount);
-            setTimeout(() => renderCellChips(betKey), 340);
+            setTimeout(() => renderCellChips(betKey), 420);
         }
 
         function simulateCrowdRoomBets() {
             if (state.phase !== 'BETTING' || document.hidden) return;
             const roomBadge = document.getElementById('roomPlayersBadge');
-            const poolKeys = ['TAI', 'XIU', 'CHAN', 'LE', 'SUM_9', 'SUM_10', 'SUM_11', 'SUM_12', 'ANY_TRIPLE', 'PAIR_2_5', 'PAIR_3_6', 'SINGLE_1', 'SINGLE_4', 'SINGLE_6'];
-            const bursts = 1 + Math.floor(Math.random() * 2);
+            const poolKeys = [
+                'TAI', 'XIU', 'CHAN', 'LE',
+                'DOUBLE_1', 'DOUBLE_2', 'DOUBLE_3', 'DOUBLE_4', 'DOUBLE_5', 'DOUBLE_6',
+                'ANY_TRIPLE', 'TRIPLE_1', 'TRIPLE_4', 'TRIPLE_6',
+                'SUM_6', 'SUM_7', 'SUM_8', 'SUM_9', 'SUM_10', 'SUM_11', 'SUM_12', 'SUM_13', 'SUM_14', 'SUM_15',
+                'PAIR_1_2', 'PAIR_1_4', 'PAIR_1_6', 'PAIR_2_5', 'PAIR_3_4', 'PAIR_3_6', 'PAIR_4_5', 'PAIR_5_6',
+                'SINGLE_1', 'SINGLE_2', 'SINGLE_3', 'SINGLE_4', 'SINGLE_5', 'SINGLE_6'
+            ];
+            const bursts = 4 + Math.floor(Math.random() * 4);
 
             for (let i = 0; i < bursts; i++) {
                 setTimeout(() => {
                     if (state.phase !== 'BETTING') return;
                     const betKey = poolKeys[Math.floor(Math.random() * poolKeys.length)];
-                    const amount = [10000, 50000, 100000, 500000][Math.floor(Math.random() * 4)];
+                    const amount = [10000, 20000, 50000, 100000, 500000, 1000000][Math.floor(Math.random() * 6)];
                     state.botBets[betKey] = (state.botBets[betKey] || 0) + amount;
 
                     const cell = getBetCell(betKey);
-                    const colorClass = amount >= 500000 ? 'chip-500k' : (amount >= 100000 ? 'chip-100k' : (amount >= 50000 ? 'chip-50k' : 'chip-10k'));
+                    const colorClass = amount >= 1000000 ? 'chip-1m' : (amount >= 500000 ? 'chip-500k' : (amount >= 100000 ? 'chip-100k' : (amount >= 50000 ? 'chip-50k' : 'chip-10k')));
                     animateChipFlight(roomBadge, cell, formatMoney(amount), colorClass);
-                    setTimeout(() => renderCellChips(betKey), 340);
-                }, i * 200);
+                    setTimeout(() => renderCellChips(betKey), 360);
+                }, i * 75);
             }
         }
 
@@ -2487,7 +2590,7 @@
                     poolTag.className = 'cell-total-pool';
                     cell.appendChild(poolTag);
                 }
-                poolTag.textContent = `$${formatMoney(totalPool)}`;
+                poolTag.textContent = formatPoolCompact(totalPool);
             } else if (poolTag) {
                 poolTag.remove();
             }
@@ -2538,29 +2641,80 @@
         }
 
         function simulateBotAction() {
-            if (state.phase !== 'BETTING') return;
-            const activeBots = BOTS.filter(() => Math.random() > 0.45);
-            activeBots.forEach(bot => {
+            if (state.phase !== 'BETTING' || document.hidden) return;
+            const allDiversePool = [
+                'TAI', 'XIU', 'CHAN', 'LE',
+                'DOUBLE_1', 'DOUBLE_2', 'DOUBLE_3', 'DOUBLE_4', 'DOUBLE_5', 'DOUBLE_6',
+                'ANY_TRIPLE', 'TRIPLE_1', 'TRIPLE_2', 'TRIPLE_3', 'TRIPLE_4', 'TRIPLE_5', 'TRIPLE_6',
+                'SUM_4', 'SUM_5', 'SUM_6', 'SUM_7', 'SUM_8', 'SUM_9', 'SUM_10',
+                'SUM_11', 'SUM_12', 'SUM_13', 'SUM_14', 'SUM_15', 'SUM_16', 'SUM_17',
+                'PAIR_1_2', 'PAIR_1_3', 'PAIR_1_4', 'PAIR_1_5', 'PAIR_1_6',
+                'PAIR_2_3', 'PAIR_2_4', 'PAIR_2_5', 'PAIR_2_6',
+                'PAIR_3_4', 'PAIR_3_5', 'PAIR_3_6', 'PAIR_4_5', 'PAIR_4_6', 'PAIR_5_6',
+                'SINGLE_1', 'SINGLE_2', 'SINGLE_3', 'SINGLE_4', 'SINGLE_5', 'SINGLE_6'
+            ];
+
+            const pickBotBet = (bot) => {
                 let targetBet = 'TAI';
-                let chip = 5000;
+                let chip = 50000;
 
                 if (bot.style === 'high') {
-                    const mains = ['TAI', 'XIU', 'CHAN', 'LE'];
-                    targetBet = mains[Math.floor(Math.random() * mains.length)];
-                    chip = [100000, 500000, 1000000][Math.floor(Math.random() * 3)];
+                    const mains = ['TAI', 'XIU', 'CHAN', 'LE', 'ANY_TRIPLE', 'SUM_10', 'SUM_11'];
+                    targetBet = Math.random() < 0.72
+                        ? mains[Math.floor(Math.random() * mains.length)]
+                        : allDiversePool[Math.floor(Math.random() * allDiversePool.length)];
+                    chip = [100000, 300000, 500000, 1000000, 5000000][Math.floor(Math.random() * 5)];
                 } else if (bot.style === 'trend') {
                     const lastType = state.history[state.history.length - 1].type;
-                    targetBet = lastType === 'BAO' ? 'TAI' : lastType;
-                    chip = [50000, 100000][Math.floor(Math.random() * 2)];
+                    const trendPool = lastType === 'BAO' ? ['TAI', 'XIU', 'ANY_TRIPLE'] : [lastType, lastType, 'CHAN', 'LE'];
+                    targetBet = Math.random() < 0.65
+                        ? trendPool[Math.floor(Math.random() * trendPool.length)]
+                        : allDiversePool[Math.floor(Math.random() * allDiversePool.length)];
+                    chip = [50000, 100000, 200000, 500000][Math.floor(Math.random() * 4)];
                 } else {
-                    const pool = ['SUM_9', 'SUM_10', 'SUM_11', 'SUM_12', 'ANY_TRIPLE', 'PAIR_3_6', 'PAIR_2_5', 'SINGLE_6', 'SINGLE_1'];
-                    targetBet = pool[Math.floor(Math.random() * pool.length)];
-                    chip = [10000, 50000][Math.floor(Math.random() * 2)];
+                    targetBet = allDiversePool[Math.floor(Math.random() * allDiversePool.length)];
+                    chip = [10000, 20000, 50000, 100000, 300000][Math.floor(Math.random() * 5)];
                 }
-
                 placeBotBet(bot, targetBet, chip);
+            };
+
+            // Đợt 1: 4-6 bot đặt nhanh ngay đầu giây
+            const wave1 = [...BOTS].sort(() => Math.random() - 0.5).slice(0, 4 + Math.floor(Math.random() * 3));
+            wave1.forEach((bot, idx) => {
+                setTimeout(() => {
+                    if (state.phase === 'BETTING') pickBotBet(bot);
+                }, idx * 80);
             });
+
+            // Đợt 2: 3-5 bot đặt nối tiếp ở mốc 330ms
+            clearTimeout(botRushTimer);
+            botRushTimer = setTimeout(() => {
+                if (state.phase !== 'BETTING') return;
+                const wave2 = [...BOTS].sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 3));
+                wave2.forEach((bot, idx) => {
+                    setTimeout(() => {
+                        if (state.phase === 'BETTING') pickBotBet(bot);
+                    }, idx * 75);
+                });
+            }, 330);
+
+            // Đợt 3: 3-4 bot rải thêm các cửa phụ ở mốc 660ms
+            clearTimeout(botRushTimer2);
+            botRushTimer2 = setTimeout(() => {
+                if (state.phase !== 'BETTING') return;
+                const wave3 = [...BOTS].sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 2));
+                wave3.forEach((bot, idx) => {
+                    setTimeout(() => {
+                        if (state.phase === 'BETTING') pickBotBet(bot);
+                    }, idx * 75);
+                });
+            }, 660);
+
             simulateCrowdRoomBets();
+            clearTimeout(crowdRushTimer);
+            crowdRushTimer = setTimeout(() => {
+                if (state.phase === 'BETTING') simulateCrowdRoomBets();
+            }, 450);
         }
 
         function animateWinPayoutToAvatar(wonEntries, totalWin) {
@@ -2703,6 +2857,9 @@
         }
 
         function startNewRound() {
+            clearTimeout(botRushTimer);
+            clearTimeout(botRushTimer2);
+            clearTimeout(crowdRushTimer);
             if (Object.keys(state.userBets).length > 0) {
                 state.lastUserBets = { ...state.userBets };
             }
@@ -2928,6 +3085,10 @@
             if (state.phase === 'BETTING') {
                 const timerEl = document.getElementById('timerCircle');
                 timerEl.textContent = state.timeLeft;
+
+                if (state.timeLeft === 20) {
+                    triggerSecond20SecretGlint();
+                }
 
                 if (state.timeLeft <= 5 && state.timeLeft > 0) {
                     timerEl.classList.add('text-rose-500', 'border-rose-500');
