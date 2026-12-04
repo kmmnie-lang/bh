@@ -2558,7 +2558,7 @@
                 'PAIR_1_2', 'PAIR_1_4', 'PAIR_1_6', 'PAIR_2_5', 'PAIR_3_4', 'PAIR_3_6', 'PAIR_4_5', 'PAIR_5_6',
                 'SINGLE_1', 'SINGLE_2', 'SINGLE_3', 'SINGLE_4', 'SINGLE_5', 'SINGLE_6'
             ];
-            const bursts = 4 + Math.floor(Math.random() * 4);
+            const bursts = 2 + Math.floor(Math.random() * 2);
 
             for (let i = 0; i < bursts; i++) {
                 setTimeout(() => {
@@ -2571,7 +2571,7 @@
                     const colorClass = amount >= 1000000 ? 'chip-1m' : (amount >= 500000 ? 'chip-500k' : (amount >= 100000 ? 'chip-100k' : (amount >= 50000 ? 'chip-50k' : 'chip-10k')));
                     animateChipFlight(roomBadge, cell, formatMoney(amount), colorClass);
                     setTimeout(() => renderCellChips(betKey), 360);
-                }, i * 75);
+                }, i * 130);
             }
         }
 
